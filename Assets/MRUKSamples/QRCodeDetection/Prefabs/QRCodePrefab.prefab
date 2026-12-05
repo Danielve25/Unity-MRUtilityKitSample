@@ -653,6 +653,8 @@ GameObject:
   - component: {fileID: 2605656293920529118}
   - component: {fileID: 9212524285875627578}
   - component: {fileID: 6344482610192555908}
+  - component: {fileID: 4056214423064212480}
+  - component: {fileID: 8455123098877665544}
   m_Layer: 0
   m_Name: QRCodePrefab
   m_TagString: Untagged
@@ -707,6 +709,46 @@ MonoBehaviour:
   _lineRenderer: {fileID: 216164012055129041}
   _canvasRect: {fileID: 1085441189775511318}
   _canvasOffset: {x: 0, y: -15, z: 0}
+--- !u!114 &4056214423064212480
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2605656293920529119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a2eca45e61d5463c8aed627f505f8dd9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _rules: []
+  _ignoreCase: 1
+  _showFallback: 1
+  _fallback:
+    payload: 
+    matchMode: 0
+    prefab: {fileID: 0}
+    shape: 1
+    color: {r: 0.55, g: 0.55, b: 0.55, a: 1}
+    size: 0.05
+    offset: {x: 0, y: 0, z: 0.05}
+    eulerAngles: {x: 90, y: 0, z: 0}
+  _figureMaterial: {fileID: 2100000, guid: 641659d496f642ff9e210fa1d43506df, type: 2}
+  _spinDegreesPerSecond: 30
+--- !u!114 &8455123098877665544
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2605656293920529119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d3c9a51e4b24f0d9c8a6b2f1e5d4c30, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _hint: Press A to open link
+  _maxDistance: 5
 --- !u!1 &2789333181594375201
 GameObject:
   m_ObjectHideFlags: 0
@@ -722,7 +764,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &8202576701075145432
 Transform:
   m_ObjectHideFlags: 0

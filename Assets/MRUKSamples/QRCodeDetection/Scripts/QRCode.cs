@@ -30,8 +30,11 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
         public void Initialize(MRUKTrackable trackable)
         {
+            string payload = null;
+
             if (trackable.MarkerPayloadString is { } str)
             {
+                payload = str;
                 _text.text = $"\"{str}\"";
             }
             else if (trackable.MarkerPayloadBytes is { } bytes)
@@ -45,6 +48,21 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
             _trackable = trackable;
             SetTrackingStateText();
+
+            if (TryGetComponent<QRCodeFigureSpawner>(out var figureSpawner))
+            {
+                figureSpawner.Show(payload, trackable);
+            }
+
+            if (TryGetComponent<QRCodeLinkOpener>(out var linkOpener))
+            {
+                linkOpener.SetPayload(payload, trackable);
+
+                if (linkOpener.HasLink)
+                {
+                    _text.text += $"\n<size=70%>{linkOpener.Hint}</size>";
+                }
+            }
 
             if (!_background)
             {

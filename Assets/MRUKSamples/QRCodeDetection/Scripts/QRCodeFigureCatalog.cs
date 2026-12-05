@@ -1,0 +1,60 @@
+// Copyright (c) Meta Platforms, Inc. and affiliates.
+
+using UnityEngine;
+
+namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
+{
+    /// <summary>
+    /// Editable list of QR code contents and the figure displayed for each one.
+    /// </summary>
+    /// <remarks>
+    /// Add or edit entries in <see cref="Entries"/>. The payload is compared against the text
+    /// decoded from the QR code and the first matching entry wins. These entries are used when
+    /// the <see cref="QRCodeFigureSpawner"/> has no rules assigned in the Inspector.
+    /// </remarks>
+    public static class QRCodeFigureCatalog
+    {
+        /// <summary>
+        /// QR code contents and their figures. Edit this array and rebuild the app.
+        /// </summary>
+        public static readonly Entry[] Entries =
+        {
+            new("cube", QRCodeFigureSpawner.FigureShape.Cube, new Color(1f, 0.45f, 0.1f)),
+            new("cubo", QRCodeFigureSpawner.FigureShape.Cube, new Color(1f, 0.45f, 0.1f)),
+            new("sphere", QRCodeFigureSpawner.FigureShape.Sphere, new Color(0.1f, 0.75f, 1f)),
+            new("esfera", QRCodeFigureSpawner.FigureShape.Sphere, new Color(0.1f, 0.75f, 1f)),
+            new("cylinder", QRCodeFigureSpawner.FigureShape.Cylinder, new Color(0.15f, 0.85f, 0.3f)),
+            new("cilindro", QRCodeFigureSpawner.FigureShape.Cylinder, new Color(0.15f, 0.85f, 0.3f)),
+            new("capsule", QRCodeFigureSpawner.FigureShape.Capsule, new Color(1f, 0.2f, 0.2f)),
+            new("capsula", QRCodeFigureSpawner.FigureShape.Capsule, new Color(1f, 0.2f, 0.2f)),
+            new("cone", QRCodeFigureSpawner.FigureShape.Cone, new Color(1f, 0.85f, 0.1f)),
+            new("cono", QRCodeFigureSpawner.FigureShape.Cone, new Color(1f, 0.85f, 0.1f)),
+            new("pyramid", QRCodeFigureSpawner.FigureShape.Pyramid, new Color(0.75f, 0.2f, 1f)),
+            new("piramide", QRCodeFigureSpawner.FigureShape.Pyramid, new Color(0.75f, 0.2f, 1f)),
+            new("decadedro", QRCodeFigureSpawner.FigureShape.Cone, new Color(0.75f, 0.2f, 1f)),
+
+        };
+
+        /// <summary>
+        /// One QR code content and the figure it spawns.
+        /// </summary>
+        public readonly struct Entry
+        {
+            public Entry(string payload, QRCodeFigureSpawner.FigureShape shape, Color color)
+            {
+                Payload = payload;
+                Shape = shape;
+                Color = color;
+            }
+
+            /// <summary>Text decoded from the QR code.</summary>
+            public string Payload { get; }
+
+            /// <summary>Figure spawned when the payload matches.</summary>
+            public QRCodeFigureSpawner.FigureShape Shape { get; }
+
+            /// <summary>Tint applied to the figure.</summary>
+            public Color Color { get; }
+        }
+    }
+}
