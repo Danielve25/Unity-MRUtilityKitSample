@@ -18,9 +18,10 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
     /// detected, its payload text is compared against the inspector rules or, when none are set,
     /// against <see cref="QRCodeFigureCatalog.Entries"/> in order, and the first match is spawned
     /// as a child of this transform, at the center of the QR code's plane.
-    /// A rule can spawn a prefab, one of the built-in primitives or a picture, so the sample works
-    /// without any extra art assets. Assign your own picture to <see cref="FigureRule.image"/> or
-    /// to the spawner's default image; the reserved QR word is "image" (or "imagen").
+    /// A rule can spawn a prefab, one of the built-in primitives, a single picture or a gallery
+    /// of pictures, so the sample works without any extra art assets. Assign your own pictures to
+    /// <see cref="FigureRule.image"/> or to the spawner's Image and Gallery lists; the reserved QR
+    /// words are "image", "imagen", "galeria de imagenes" and "gallery".
     /// </remarks>
     [MetaCodeSample("MRUKSample-QRCodeDetection")]
     public sealed class QRCodeFigureSpawner : MonoBehaviour
@@ -46,6 +47,15 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             Pyramid,
             /// <summary>A flat picture, from the rule's image or the spawner's default image.</summary>
             Image,
+            /// <summary>A grid of pictures, from the spawner's gallery list.</summary>
+            Gallery,
+        }
+
+        enum FigureLayout
+        {
+            None,
+            Image,
+            Gallery,
         }
 
         [Serializable]
@@ -121,6 +131,21 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
         [Tooltip("Optional material template for pictures. An unlit, double-sided material is used when empty.")]
         Material _imageMaterial;
 
+        [Header("Gallery")]
+        [SerializeField]
+        [Tooltip("Pictures shown when the QR code says \"galeria de imagenes\" (or \"gallery\"). Order is left to right, top to bottom.")]
+        List<Texture2D> _gallery = new();
+
+        [SerializeField]
+        [Min(1)]
+        [Tooltip("Number of pictures per row in the gallery.")]
+        int _galleryColumns = 3;
+
+        [SerializeField]
+        [Min(0f)]
+        [Tooltip("Gap between gallery pictures in meters.")]
+        float _gallerySpacing = 0.015f;
+
         [Header("Animation")]
         [SerializeField]
         [Tooltip("Degrees per second around the QR code normal. 0 disables the spin.")]
@@ -138,11 +163,13 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
         static Texture2D s_placeholderTexture;
         static bool s_loggedMissingImage;
+        static bool s_loggedMissingGallery;
+
+        readonly List<Material> _imageMaterialInstances = new();
 
         GameObject _figure;
         MRUKTrackable _trackable;
         bool _figureIsImage;
-        Material _imageMaterialInstance;
 
         //
         // Public interface
@@ -172,7 +199,7 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 return;
             }
 
-            var figure = CreateFigure(rule, out var imageAspect);
+            var figure = CreateFigure(rule, out var figureLayout, out var imageAspect);
             if (!figure)
             {
                 return;
@@ -184,9 +211,10 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 center = rect.center;
             }
 
-            // Images lie flat over the code by default; the value below is the rotation new
-            // rules get for primitives. Explicit rotations are respected.
-            var eulerAngles = imageAspect > 0f && rule.eulerAngles == new Vector3(90f, 0f, 0f)
+            // Pictures lie flat over the code (and galleries face out of it) by default; the
+            // value below is the rotation new rules get for primitives. Explicit rotations are respected.
+            var usesPictures = figureLayout != FigureLayout.None;
+            var eulerAngles = usesPictures && rule.eulerAngles == new Vector3(90f, 0f, 0f)
                 ? new Vector3(0f, 180f, 0f)
                 : rule.eulerAngles;
 
@@ -195,12 +223,15 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             t.localPosition = new Vector3(center.x + rule.offset.x, center.y + rule.offset.y, rule.offset.z);
             t.localRotation = Quaternion.Euler(eulerAngles);
 
-            var scale = imageAspect > 0f
-                ? GetImageScale(rule.size, imageAspect)
-                : Vector3.one * rule.size;
+            var scale = figureLayout switch
+            {
+                FigureLayout.Image => GetImageScale(rule.size, imageAspect),
+                FigureLayout.Gallery => Vector3.one,
+                _ => Vector3.one * rule.size,
+            };
 
-            // Keep pictures within the detected code bounds when the code is smaller than Size.
-            if (imageAspect > 0f && trackable && trackable.PlaneRect is { } imageRect
+            // Keep a single picture within the detected code bounds when the code is smaller than Size.
+            if (figureLayout == FigureLayout.Image && trackable && trackable.PlaneRect is { } imageRect
                 && imageRect.width > 0f && imageRect.height > 0f)
             {
                 var fit = Mathf.Min(imageRect.width / scale.x, imageRect.height / scale.y);
@@ -214,7 +245,7 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
             _figure = figure;
             _trackable = trackable;
-            _figureIsImage = imageAspect > 0f;
+            _figureIsImage = usesPictures;
             UpdateVisibility();
         }
 
@@ -239,19 +270,24 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             _trackable = null;
             _figureIsImage = false;
 
-            if (_imageMaterialInstance)
+            foreach (var material in _imageMaterialInstances)
             {
+                if (!material)
+                {
+                    continue;
+                }
+
                 if (Application.isPlaying)
                 {
-                    Destroy(_imageMaterialInstance);
+                    Destroy(material);
                 }
                 else
                 {
-                    DestroyImmediate(_imageMaterialInstance);
+                    DestroyImmediate(material);
                 }
-
-                _imageMaterialInstance = null;
             }
+
+            _imageMaterialInstances.Clear();
         }
 
         //
@@ -326,15 +362,27 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             };
         }
 
-        GameObject CreateFigure(FigureRule rule, out float imageAspect)
+        GameObject CreateFigure(FigureRule rule, out FigureLayout layout, out float imageAspect)
         {
+            layout = FigureLayout.None;
             imageAspect = 0f;
+
+            if (rule.shape == FigureShape.Gallery)
+            {
+                var gallery = CreateGalleryFigure(rule);
+                if (gallery)
+                {
+                    layout = FigureLayout.Gallery;
+                    return gallery;
+                }
+            }
 
             if (rule.image || rule.shape == FigureShape.Image)
             {
                 var imageFigure = CreateImageFigure(rule.image, out imageAspect);
                 if (imageFigure)
                 {
+                    layout = FigureLayout.Image;
                     return imageFigure;
                 }
 
@@ -371,6 +419,73 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             return figure;
         }
 
+        GameObject CreateGalleryFigure(FigureRule rule)
+        {
+            var textures = new List<Texture2D>();
+            foreach (var texture in _gallery)
+            {
+                if (texture)
+                {
+                    textures.Add(texture);
+                }
+            }
+
+            if (textures.Count == 0)
+            {
+                textures.Add(_image ? _image : GetPlaceholderTexture());
+
+                if (!s_loggedMissingGallery)
+                {
+                    s_loggedMissingGallery = true;
+                    Debug.LogWarning(
+                        $"{nameof(QRCodeFigureSpawner)}: no pictures are assigned for the \"galeria de imagenes\" QR code. " +
+                        $"Add textures to the Gallery list of {nameof(QRCodeFigureSpawner)} on the QRCodePrefab.",
+                        this);
+                }
+            }
+
+            var parent = new GameObject("QRCodeGallery");
+            var size = Mathf.Max(0.001f, rule.size);
+            var columns = Mathf.Clamp(_galleryColumns, 1, textures.Count);
+            var rows = Mathf.CeilToInt(textures.Count / (float)columns);
+            var spacing = Mathf.Max(0f, _gallerySpacing);
+
+            var scales = new Vector3[textures.Count];
+            var cellWidth = 0f;
+            var cellHeight = 0f;
+
+            for (var i = 0; i < textures.Count; ++i)
+            {
+                var texture = textures[i];
+                var textureAspect = texture.height > 0 ? (float)texture.width / texture.height : 1f;
+                var cellScale = GetImageScale(size, textureAspect);
+                scales[i] = cellScale;
+                cellWidth = Mathf.Max(cellWidth, cellScale.x);
+                cellHeight = Mathf.Max(cellHeight, cellScale.y);
+            }
+
+            var totalHeight = rows * cellHeight + (rows - 1) * spacing;
+
+            for (var i = 0; i < textures.Count; ++i)
+            {
+                var column = i % columns;
+                var row = i / columns;
+                var itemsInRow = Mathf.Min(columns, textures.Count - row * columns);
+                var rowWidth = itemsInRow * cellWidth + (itemsInRow - 1) * spacing;
+
+                var x = rowWidth * -0.5f + cellWidth * 0.5f + column * (cellWidth + spacing);
+                var y = totalHeight * 0.5f - cellHeight * 0.5f - row * (cellHeight + spacing);
+
+                var picture = CreateImageQuad(textures[i], "QRCodeGalleryImage", out _);
+                picture.transform.SetParent(parent.transform, false);
+                picture.transform.localPosition = new Vector3(x, y, 0f);
+                picture.transform.localRotation = Quaternion.identity;
+                picture.transform.localScale = scales[i];
+            }
+
+            return parent;
+        }
+
         GameObject CreateImageFigure(Texture2D texture, out float aspect)
         {
             if (!texture)
@@ -393,10 +508,15 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 }
             }
 
+            return CreateImageQuad(texture, "QRCodeImage", out aspect);
+        }
+
+        GameObject CreateImageQuad(Texture2D texture, string name, out float aspect)
+        {
             aspect = texture.height > 0 ? (float)texture.width / texture.height : 1f;
 
             var figure = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            figure.name = "QRCodeImage";
+            figure.name = name;
 
             // The picture is visual only; a collider would block UI raycasts and physics.
             if (figure.TryGetComponent<Collider>(out var collider))
@@ -468,7 +588,7 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 material.SetFloat(s_surfaceProperty, 0f);
             }
 
-            _imageMaterialInstance = material;
+            _imageMaterialInstances.Add(material);
             return material;
         }
 
@@ -632,10 +752,13 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                     shape = entry.Shape,
                     color = entry.Color,
                     size = entry.Size,
-                    offset = entry.Shape == FigureShape.Image
-                        ? new Vector3(0f, 0f, 0.005f)
-                        : new Vector3(0f, 0f, 0.06f),
-                    eulerAngles = entry.Shape == FigureShape.Image
+                    offset = entry.Shape switch
+                    {
+                        FigureShape.Image => new Vector3(0f, 0f, 0.005f),
+                        FigureShape.Gallery => new Vector3(0f, 0f, 0.08f),
+                        _ => new Vector3(0f, 0f, 0.06f),
+                    },
+                    eulerAngles = entry.Shape == FigureShape.Image || entry.Shape == FigureShape.Gallery
                         ? new Vector3(0f, 180f, 0f)
                         : new Vector3(90f, 0f, 0f),
                 });

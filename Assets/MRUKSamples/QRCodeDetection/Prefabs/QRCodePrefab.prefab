@@ -735,8 +735,17 @@ MonoBehaviour:
     offset: {x: 0, y: 0, z: 0.05}
     eulerAngles: {x: 90, y: 0, z: 0}
   _figureMaterial: {fileID: 2100000, guid: 641659d496f642ff9e210fa1d43506df, type: 2}
-  _image: {fileID: 0}
+  _image: {fileID: 2800000, guid: a4d02995c5674d6ba38ecfb7fea5e5c9, type: 3}
   _imageMaterial: {fileID: 2100000, guid: cd8c39702d5d4eff99f5c693ad2f7ba3, type: 2}
+  _gallery:
+  - {fileID: 2800000, guid: a4d02995c5674d6ba38ecfb7fea5e5c9, type: 3}
+  - {fileID: 2800000, guid: 74d79582c1d9490782ec881d77b67092, type: 3}
+  - {fileID: 2800000, guid: 8b240b52215f488ca8bb2831429320c4, type: 3}
+  - {fileID: 2800000, guid: ed34871463984318b9a9caa8bb18f24a, type: 3}
+  - {fileID: 2800000, guid: 43ce7d257f2545c2b8e3a6d8b9b551ed, type: 3}
+  - {fileID: 2800000, guid: 25b4c580da744785a900a3e0af30b1ea, type: 3}
+  _galleryColumns: 3
+  _gallerySpacing: 0.015
   _spinDegreesPerSecond: 30
 --- !u!114 &8455123098877665544
 MonoBehaviour:

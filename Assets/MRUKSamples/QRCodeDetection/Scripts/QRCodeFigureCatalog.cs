@@ -37,6 +37,14 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             // component on QRCodePrefab. Until then a checkerboard placeholder is shown.
             new("image", QRCodeFigureSpawner.FigureShape.Image, Color.white, 0.12f),
             new("imagen", QRCodeFigureSpawner.FigureShape.Image, Color.white, 0.12f),
+
+            // Gallery: fill the Gallery list of the QRCodeFigureSpawner with the pictures
+            // you want to show together, like a small photo wall floating over the code.
+            new("galeria de imagenes", QRCodeFigureSpawner.FigureShape.Gallery, Color.white, 0.08f),
+            new("galería de imágenes", QRCodeFigureSpawner.FigureShape.Gallery, Color.white, 0.08f),
+            new("galeria de imágenes", QRCodeFigureSpawner.FigureShape.Gallery, Color.white, 0.08f),
+            new("galería de imagenes", QRCodeFigureSpawner.FigureShape.Gallery, Color.white, 0.08f),
+            new("gallery", QRCodeFigureSpawner.FigureShape.Gallery, Color.white, 0.08f),
         };
 
         /// <summary>
