@@ -18,8 +18,9 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
     /// detected, its payload text is compared against the inspector rules or, when none are set,
     /// against <see cref="QRCodeFigureCatalog.Entries"/> in order, and the first match is spawned
     /// as a child of this transform, at the center of the QR code's plane.
-    /// A rule can spawn a prefab or one of the built-in primitives, so the sample works without
-    /// any extra art assets.
+    /// A rule can spawn a prefab, one of the built-in primitives or a picture, so the sample works
+    /// without any extra art assets. Assign your own picture to <see cref="FigureRule.image"/> or
+    /// to the spawner's default image; the reserved QR word is "image" (or "imagen").
     /// </remarks>
     [MetaCodeSample("MRUKSample-QRCodeDetection")]
     public sealed class QRCodeFigureSpawner : MonoBehaviour
@@ -43,6 +44,8 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             Capsule,
             Cone,
             Pyramid,
+            /// <summary>A flat picture, from the rule's image or the spawner's default image.</summary>
+            Image,
         }
 
         [Serializable]
@@ -54,23 +57,26 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             [Tooltip("How the payload is compared against the text above.")]
             public MatchMode matchMode = MatchMode.Exact;
 
+            [Tooltip("Optional picture (PNG/JPG texture). When set, it is shown instead of the prefab or primitive.")]
+            public Texture2D image;
+
             [Tooltip("Optional prefab to spawn instead of a primitive. When set, Size scales the prefab (1 = authored size).")]
             public GameObject prefab;
 
-            [Tooltip("Primitive to spawn when no prefab is assigned.")]
+            [Tooltip("Primitive to spawn when no prefab or image is assigned.")]
             public FigureShape shape = FigureShape.Cube;
 
             [Tooltip("Tint of the built-in primitive. Prefabs keep their own materials.")]
             public Color color = Color.white;
 
-            [Tooltip("Uniform scale in meters. 0.06 = 6 cm.")]
+            [Tooltip("Size in meters. Uniform for figures; for images it is the longest side. 0.06 = 6 cm.")]
             [Min(0.001f)]
             public float size = 0.06f;
 
             [Tooltip("Offset from the QR code center, in trackable-local space. Z points out of the code.")]
             public Vector3 offset = new(0f, 0f, 0.06f);
 
-            [Tooltip("Rotation of the figure. (90, 0, 0) stands the figure up on the QR code.")]
+            [Tooltip("Rotation of the figure. (90, 0, 0) stands the figure up on the QR code; images lie flat on it with (0, 180, 0).")]
             public Vector3 eulerAngles = new(90f, 0f, 0f);
         }
 
@@ -106,6 +112,15 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
         [Tooltip("Material used by the built-in primitives. Their Color is applied per instance.")]
         Material _figureMaterial;
 
+        [Header("Image")]
+        [SerializeField]
+        [Tooltip("Picture shown when the QR code says \"image\" (or \"imagen\"). Drag any PNG/JPG texture here.")]
+        Texture2D _image;
+
+        [SerializeField]
+        [Tooltip("Optional material template for pictures. An unlit, double-sided material is used when empty.")]
+        Material _imageMaterial;
+
         [Header("Animation")]
         [SerializeField]
         [Tooltip("Degrees per second around the QR code normal. 0 disables the spin.")]
@@ -116,12 +131,31 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
         static readonly int s_baseColorProperty = Shader.PropertyToID("_BaseColor");
         static readonly int s_colorProperty = Shader.PropertyToID("_Color");
+        static readonly int s_baseMapProperty = Shader.PropertyToID("_BaseMap");
+        static readonly int s_mainTexProperty = Shader.PropertyToID("_MainTex");
+        static readonly int s_cullProperty = Shader.PropertyToID("_Cull");
+        static readonly int s_surfaceProperty = Shader.PropertyToID("_Surface");
+
+        static Texture2D s_placeholderTexture;
+        static bool s_loggedMissingImage;
 
         GameObject _figure;
         MRUKTrackable _trackable;
+        bool _figureIsImage;
+        Material _imageMaterialInstance;
 
         //
         // Public interface
+
+        /// <summary>
+        /// Picture shown for image rules that have no picture of their own.
+        /// Assign it in the Inspector (recommended) or before QR codes are detected.
+        /// </summary>
+        public Texture2D Image
+        {
+            get => _image;
+            set => _image = value;
+        }
 
         /// <summary>
         /// Spawns the figure that matches <paramref name="payload"/>.
@@ -138,7 +172,7 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 return;
             }
 
-            var figure = CreateFigure(rule);
+            var figure = CreateFigure(rule, out var imageAspect);
             if (!figure)
             {
                 return;
@@ -150,14 +184,37 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 center = rect.center;
             }
 
+            // Images lie flat over the code by default; the value below is the rotation new
+            // rules get for primitives. Explicit rotations are respected.
+            var eulerAngles = imageAspect > 0f && rule.eulerAngles == new Vector3(90f, 0f, 0f)
+                ? new Vector3(0f, 180f, 0f)
+                : rule.eulerAngles;
+
             var t = figure.transform;
             t.SetParent(transform, false);
             t.localPosition = new Vector3(center.x + rule.offset.x, center.y + rule.offset.y, rule.offset.z);
-            t.localRotation = Quaternion.Euler(rule.eulerAngles);
-            t.localScale = Vector3.one * rule.size;
+            t.localRotation = Quaternion.Euler(eulerAngles);
+
+            var scale = imageAspect > 0f
+                ? GetImageScale(rule.size, imageAspect)
+                : Vector3.one * rule.size;
+
+            // Keep pictures within the detected code bounds when the code is smaller than Size.
+            if (imageAspect > 0f && trackable && trackable.PlaneRect is { } imageRect
+                && imageRect.width > 0f && imageRect.height > 0f)
+            {
+                var fit = Mathf.Min(imageRect.width / scale.x, imageRect.height / scale.y);
+                if (fit < 1f)
+                {
+                    scale *= fit;
+                }
+            }
+
+            t.localScale = scale;
 
             _figure = figure;
             _trackable = trackable;
+            _figureIsImage = imageAspect > 0f;
             UpdateVisibility();
         }
 
@@ -180,6 +237,21 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
             _figure = null;
             _trackable = null;
+            _figureIsImage = false;
+
+            if (_imageMaterialInstance)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(_imageMaterialInstance);
+                }
+                else
+                {
+                    DestroyImmediate(_imageMaterialInstance);
+                }
+
+                _imageMaterialInstance = null;
+            }
         }
 
         //
@@ -189,7 +261,7 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
         {
             UpdateVisibility();
 
-            if (!_figure || !_figure.activeSelf || _spinDegreesPerSecond == 0f)
+            if (!_figure || !_figure.activeSelf || _figureIsImage || _spinDegreesPerSecond == 0f)
             {
                 return;
             }
@@ -254,8 +326,21 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             };
         }
 
-        GameObject CreateFigure(FigureRule rule)
+        GameObject CreateFigure(FigureRule rule, out float imageAspect)
         {
+            imageAspect = 0f;
+
+            if (rule.image || rule.shape == FigureShape.Image)
+            {
+                var imageFigure = CreateImageFigure(rule.image, out imageAspect);
+                if (imageFigure)
+                {
+                    return imageFigure;
+                }
+
+                imageAspect = 0f;
+            }
+
             if (rule.prefab)
             {
                 return Instantiate(rule.prefab);
@@ -284,6 +369,155 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             }
 
             return figure;
+        }
+
+        GameObject CreateImageFigure(Texture2D texture, out float aspect)
+        {
+            if (!texture)
+            {
+                texture = _image;
+            }
+
+            if (!texture)
+            {
+                texture = GetPlaceholderTexture();
+
+                if (!s_loggedMissingImage)
+                {
+                    s_loggedMissingImage = true;
+                    Debug.LogWarning(
+                        $"{nameof(QRCodeFigureSpawner)}: no picture is assigned for the \"image\" QR code. " +
+                        $"Drag a PNG/JPG texture into the Image field of {nameof(QRCodeFigureSpawner)} " +
+                        $"on the QRCodePrefab.",
+                        this);
+                }
+            }
+
+            aspect = texture.height > 0 ? (float)texture.width / texture.height : 1f;
+
+            var figure = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            figure.name = "QRCodeImage";
+
+            // The picture is visual only; a collider would block UI raycasts and physics.
+            if (figure.TryGetComponent<Collider>(out var collider))
+            {
+                Destroy(collider);
+            }
+
+            if (figure.TryGetComponent<MeshRenderer>(out var renderer))
+            {
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.sharedMaterial = CreateImageMaterial(texture);
+            }
+
+            return figure;
+        }
+
+        Material CreateImageMaterial(Texture2D texture)
+        {
+            Material material;
+
+            if (_imageMaterial)
+            {
+                material = new Material(_imageMaterial);
+            }
+            else
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (!shader)
+                {
+                    shader = Shader.Find("Unlit/Texture");
+                }
+                if (!shader)
+                {
+                    shader = Shader.Find("Sprites/Default");
+                }
+
+                material = shader ? new Material(shader) : null;
+            }
+
+            if (!material)
+            {
+                return null;
+            }
+
+            material.name = "QRCodeImage (Instance)";
+            material.mainTexture = texture;
+            material.SetTexture(s_baseMapProperty, texture);
+            material.SetTexture(s_mainTexProperty, texture);
+
+            if (material.HasProperty(s_baseColorProperty))
+            {
+                material.SetColor(s_baseColorProperty, Color.white);
+            }
+
+            if (material.HasProperty(s_colorProperty))
+            {
+                material.SetColor(s_colorProperty, Color.white);
+            }
+
+            // Keep the picture visible from both sides of the QR code.
+            if (material.HasProperty(s_cullProperty))
+            {
+                material.SetFloat(s_cullProperty, 0f);
+            }
+
+            if (material.HasProperty(s_surfaceProperty))
+            {
+                material.SetFloat(s_surfaceProperty, 0f);
+            }
+
+            _imageMaterialInstance = material;
+            return material;
+        }
+
+        static Vector3 GetImageScale(float size, float aspect)
+        {
+            var longest = Mathf.Max(0.001f, size);
+
+            return aspect >= 1f
+                ? new Vector3(longest, longest / aspect, 1f)
+                : new Vector3(longest * aspect, longest, 1f);
+        }
+
+        static Texture2D GetPlaceholderTexture()
+        {
+            if (s_placeholderTexture)
+            {
+                return s_placeholderTexture;
+            }
+
+            const int size = 256;
+            const int cell = 32;
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "QRCodeImagePlaceholder",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+
+            var light = new Color(0.82f, 0.84f, 0.88f);
+            var dark = new Color(0.62f, 0.65f, 0.72f);
+            var border = new Color(0.25f, 0.28f, 0.35f);
+
+            var pixels = new Color32[size * size];
+            for (var y = 0; y < size; ++y)
+            {
+                for (var x = 0; x < size; ++x)
+                {
+                    var isBorder = x < 12 || y < 12 || x >= size - 12 || y >= size - 12;
+                    var isChecker = ((x / cell + y / cell) & 1) == 0;
+                    pixels[y * size + x] = isBorder ? border : isChecker ? light : dark;
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+
+            s_placeholderTexture = texture;
+            return texture;
         }
 
         static GameObject CreatePrimitive(FigureShape shape)
@@ -397,6 +631,13 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                     matchMode = MatchMode.Exact,
                     shape = entry.Shape,
                     color = entry.Color,
+                    size = entry.Size,
+                    offset = entry.Shape == FigureShape.Image
+                        ? new Vector3(0f, 0f, 0.005f)
+                        : new Vector3(0f, 0f, 0.06f),
+                    eulerAngles = entry.Shape == FigureShape.Image
+                        ? new Vector3(0f, 180f, 0f)
+                        : new Vector3(90f, 0f, 0f),
                 });
             }
 

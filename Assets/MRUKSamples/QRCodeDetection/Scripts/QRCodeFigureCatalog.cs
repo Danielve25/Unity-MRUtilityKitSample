@@ -33,6 +33,10 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             new("piramide", QRCodeFigureSpawner.FigureShape.Pyramid, new Color(0.75f, 0.2f, 1f)),
             new("decadedro", QRCodeFigureSpawner.FigureShape.Cone, new Color(0.75f, 0.2f, 1f)),
 
+            // Your own picture: assign it to the Image field of the QRCodeFigureSpawner
+            // component on QRCodePrefab. Until then a checkerboard placeholder is shown.
+            new("image", QRCodeFigureSpawner.FigureShape.Image, Color.white, 0.12f),
+            new("imagen", QRCodeFigureSpawner.FigureShape.Image, Color.white, 0.12f),
         };
 
         /// <summary>
@@ -40,11 +44,12 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
         /// </summary>
         public readonly struct Entry
         {
-            public Entry(string payload, QRCodeFigureSpawner.FigureShape shape, Color color)
+            public Entry(string payload, QRCodeFigureSpawner.FigureShape shape, Color color, float size = 0.06f)
             {
                 Payload = payload;
                 Shape = shape;
                 Color = color;
+                Size = size;
             }
 
             /// <summary>Text decoded from the QR code.</summary>
@@ -55,6 +60,9 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
 
             /// <summary>Tint applied to the figure.</summary>
             public Color Color { get; }
+
+            /// <summary>Size in meters. For images it is the longest side.</summary>
+            public float Size { get; }
         }
     }
 }

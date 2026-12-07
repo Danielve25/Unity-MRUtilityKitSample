@@ -727,6 +727,7 @@ MonoBehaviour:
   _fallback:
     payload: 
     matchMode: 0
+    image: {fileID: 0}
     prefab: {fileID: 0}
     shape: 1
     color: {r: 0.55, g: 0.55, b: 0.55, a: 1}
@@ -734,6 +735,8 @@ MonoBehaviour:
     offset: {x: 0, y: 0, z: 0.05}
     eulerAngles: {x: 90, y: 0, z: 0}
   _figureMaterial: {fileID: 2100000, guid: 641659d496f642ff9e210fa1d43506df, type: 2}
+  _image: {fileID: 0}
+  _imageMaterial: {fileID: 2100000, guid: cd8c39702d5d4eff99f5c693ad2f7ba3, type: 2}
   _spinDegreesPerSecond: 30
 --- !u!114 &8455123098877665544
 MonoBehaviour:
