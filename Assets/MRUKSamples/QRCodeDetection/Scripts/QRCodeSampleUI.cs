@@ -2,7 +2,9 @@
 
 using Meta.XR.Samples;
 
+using System;
 using System.Collections;
+using System.Collections.Generic;
 
 using TMPro;
 
@@ -88,7 +90,161 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
         // non-serialized fields
 
         readonly System.Text.StringBuilder _logBuilder = new();
+
+        readonly List<GameObject> _mainContent = new();
+
+        QRCodeUiTheme _theme;
+        QRCodeModelPanel _modelPanel;
+        QRCodeTextKeyboard _keyboard;
+        Transform _panelHost;
+
         int _logLines;
+
+
+        //
+        // Runtime panels
+
+        void Start()
+        {
+            BuildRuntimePanels();
+        }
+
+        void BuildRuntimePanels()
+        {
+            if (!_txtLogs || !_btnRequestPermissions)
+            {
+                return;
+            }
+
+            _theme = CreateTheme();
+
+            var graphic = _btnRequestPermissions.targetGraphic;
+            var canvas = graphic ? graphic.canvas : GetComponentInChildren<Canvas>();
+            _panelHost = canvas ? canvas.transform : transform;
+
+            // Remember the authored content so the custom model panel can take over the
+            // canvas without touching the prefab.
+            _mainContent.Clear();
+            foreach (Transform child in _panelHost)
+            {
+                _mainContent.Add(child.gameObject);
+            }
+
+            var row = _btnRequestPermissions.transform.parent;
+            var controls = row ? row.parent : null;
+
+            if (controls)
+            {
+                var button = _theme.CreateButton(
+                    "Btn: CustomModels",
+                    controls,
+                    "Custom 3D models",
+                    OpenCustomModels,
+                    30f);
+
+                ((RectTransform)button.transform).sizeDelta = new Vector2(0f, 30f);
+            }
+        }
+
+        QRCodeUiTheme CreateTheme()
+        {
+            var panelImage = _txtLogs.transform.parent
+                ? _txtLogs.transform.parent.GetComponent<Image>()
+                : null;
+
+            var buttonImage = _btnRequestPermissions.targetGraphic as Image;
+            var buttonSprite = buttonImage ? buttonImage.sprite : null;
+
+            return new QRCodeUiTheme(
+                _txtLogs.font,
+                panelImage ? panelImage.sprite : null,
+                buttonSprite,
+                _btnRequestPermissions.colors);
+        }
+
+        void OpenCustomModels()
+        {
+            if (!_modelPanel)
+            {
+                BuildPanels();
+            }
+
+            if (!_modelPanel)
+            {
+                return;
+            }
+
+            if (_keyboard)
+            {
+                _keyboard.gameObject.SetActive(false);
+            }
+
+            SetMainContentActive(false);
+            _modelPanel.Show();
+        }
+
+        void BuildPanels()
+        {
+            if (!_panelHost || _theme == null)
+            {
+                return;
+            }
+
+            var panel = QRCodeUiTheme.CreateRect("Panel: CustomModels", _panelHost);
+            _modelPanel = panel.gameObject.AddComponent<QRCodeModelPanel>();
+            _modelPanel.Initialize(this, _theme, OpenKeyboard, ClosePanels);
+            panel.gameObject.SetActive(false);
+
+            var keyboard = QRCodeUiTheme.CreateRect("Panel: Keyboard", _panelHost);
+            _keyboard = keyboard.gameObject.AddComponent<QRCodeTextKeyboard>();
+            _keyboard.Initialize(_theme);
+        }
+
+        void OpenKeyboard(string initialText, Action<string> onDone)
+        {
+            if (!_keyboard)
+            {
+                return;
+            }
+
+            if (_modelPanel)
+            {
+                _modelPanel.gameObject.SetActive(false);
+            }
+
+            _keyboard.Show(initialText, onDone);
+        }
+
+        void ClosePanels()
+        {
+            if (_modelPanel)
+            {
+                _modelPanel.gameObject.SetActive(false);
+            }
+
+            if (_keyboard)
+            {
+                _keyboard.gameObject.SetActive(false);
+            }
+
+            SetMainContentActive(true);
+        }
+
+        void SetMainContentActive(bool active)
+        {
+            foreach (var go in _mainContent)
+            {
+                if (go)
+                {
+                    go.SetActive(active);
+                }
+            }
+
+            if (active && _panelHost is RectTransform host)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(host);
+            }
+        }
 
 
         //

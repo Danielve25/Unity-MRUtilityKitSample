@@ -4,6 +4,7 @@ using Meta.XR.MRUtilityKit;
 using Meta.XR.Samples;
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 
 using UnityEngine;
@@ -193,6 +194,11 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
         {
             Clear();
 
+            if (TryShowModel(payload, trackable))
+            {
+                return;
+            }
+
             var rule = FindRule(payload);
             if (rule == null)
             {
@@ -205,48 +211,7 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
                 return;
             }
 
-            var center = Vector2.zero;
-            if (trackable && trackable.PlaneRect is { } rect)
-            {
-                center = rect.center;
-            }
-
-            // Pictures lie flat over the code (and galleries face out of it) by default; the
-            // value below is the rotation new rules get for primitives. Explicit rotations are respected.
-            var usesPictures = figureLayout != FigureLayout.None;
-            var eulerAngles = usesPictures && rule.eulerAngles == new Vector3(90f, 0f, 0f)
-                ? new Vector3(0f, 180f, 0f)
-                : rule.eulerAngles;
-
-            var t = figure.transform;
-            t.SetParent(transform, false);
-            t.localPosition = new Vector3(center.x + rule.offset.x, center.y + rule.offset.y, rule.offset.z);
-            t.localRotation = Quaternion.Euler(eulerAngles);
-
-            var scale = figureLayout switch
-            {
-                FigureLayout.Image => GetImageScale(rule.size, imageAspect),
-                FigureLayout.Gallery => Vector3.one,
-                _ => Vector3.one * rule.size,
-            };
-
-            // Keep a single picture within the detected code bounds when the code is smaller than Size.
-            if (figureLayout == FigureLayout.Image && trackable && trackable.PlaneRect is { } imageRect
-                && imageRect.width > 0f && imageRect.height > 0f)
-            {
-                var fit = Mathf.Min(imageRect.width / scale.x, imageRect.height / scale.y);
-                if (fit < 1f)
-                {
-                    scale *= fit;
-                }
-            }
-
-            t.localScale = scale;
-
-            _figure = figure;
-            _trackable = trackable;
-            _figureIsImage = usesPictures;
-            UpdateVisibility();
+            PlaceFigure(figure, trackable, rule, figureLayout, imageAspect);
         }
 
         /// <summary>
@@ -323,6 +288,135 @@ namespace Meta.XR.MRUtilityKitSamples.QRCodeDetection
             {
                 _figure.SetActive(isTracked);
             }
+        }
+
+        bool TryShowModel(string payload, MRUKTrackable trackable)
+        {
+            if (string.IsNullOrWhiteSpace(payload))
+            {
+                return false;
+            }
+
+            var library = QRCodeModelLibrary.Instance;
+            if (!library.TryGetEntry(payload, _ignoreCase, out var entry))
+            {
+                return false;
+            }
+
+            // The model is still being imported; show a placeholder and swap it when ready.
+            if (!entry.template)
+            {
+                library.EnsureLoaded(entry);
+
+                var placeholder = CreatePrimitive(FigureShape.Cube);
+                if (!placeholder)
+                {
+                    return true;
+                }
+
+                if (placeholder.TryGetComponent<Collider>(out var collider))
+                {
+                    Destroy(collider);
+                }
+
+                if (_figureMaterial && placeholder.TryGetComponent<Renderer>(out var renderer))
+                {
+                    renderer.sharedMaterial = _figureMaterial;
+
+                    var block = new MaterialPropertyBlock();
+                    var color = new Color(0.3f, 0.55f, 0.9f);
+                    block.SetColor(s_baseColorProperty, color);
+                    block.SetColor(s_colorProperty, color);
+                    renderer.SetPropertyBlock(block);
+                }
+
+                PlaceFigure(placeholder, trackable, CreateModelRule(entry, payload), FigureLayout.None, 0f);
+
+                if (!entry.failed)
+                {
+                    StartCoroutine(ShowWhenLoaded(entry, payload, trackable));
+                }
+
+                return true;
+            }
+
+            var model = Instantiate(entry.template);
+            model.name = $"QRCodeModel[{entry.payload}]";
+            PlaceFigure(model, trackable, CreateModelRule(entry, payload), FigureLayout.None, 0f);
+            return true;
+        }
+
+        static FigureRule CreateModelRule(QRCodeModelLibrary.ModelEntry entry, string payload)
+        {
+            return new FigureRule
+            {
+                payload = payload,
+                matchMode = MatchMode.Exact,
+                size = entry.size,
+                offset = new Vector3(0f, 0f, 0.06f),
+                eulerAngles = new Vector3(90f, 0f, 0f),
+            };
+        }
+
+        IEnumerator ShowWhenLoaded(QRCodeModelLibrary.ModelEntry entry, string payload, MRUKTrackable trackable)
+        {
+            while (entry != null && !entry.template && !entry.failed)
+            {
+                yield return null;
+            }
+
+            if (entry == null || !entry.template || !trackable)
+            {
+                yield break;
+            }
+
+            Show(payload, trackable);
+        }
+
+        void PlaceFigure(GameObject figure, MRUKTrackable trackable, FigureRule rule, FigureLayout figureLayout, float imageAspect)
+        {
+            var center = Vector2.zero;
+            if (trackable && trackable.PlaneRect is { } rect)
+            {
+                center = rect.center;
+            }
+
+            // Pictures lie flat over the code (and galleries face out of it) by default; the
+            // value below is the rotation new rules get for primitives. Explicit rotations are respected.
+            var usesPictures = figureLayout != FigureLayout.None;
+            var eulerAngles = usesPictures && rule.eulerAngles == new Vector3(90f, 0f, 0f)
+                ? new Vector3(0f, 180f, 0f)
+                : rule.eulerAngles;
+
+            var t = figure.transform;
+            t.SetParent(transform, false);
+            t.localPosition = new Vector3(center.x + rule.offset.x, center.y + rule.offset.y, rule.offset.z);
+            t.localRotation = Quaternion.Euler(eulerAngles);
+
+            var scale = figureLayout switch
+            {
+                FigureLayout.Image => GetImageScale(rule.size, imageAspect),
+                FigureLayout.Gallery => Vector3.one,
+                _ => Vector3.one * rule.size,
+            };
+
+            // Keep a single picture within the detected code bounds when the code is smaller than Size.
+            if (figureLayout == FigureLayout.Image && trackable && trackable.PlaneRect is { } imageRect
+                && imageRect.width > 0f && imageRect.height > 0f)
+            {
+                var fit = Mathf.Min(imageRect.width / scale.x, imageRect.height / scale.y);
+                if (fit < 1f)
+                {
+                    scale *= fit;
+                }
+            }
+
+            t.localScale = scale;
+
+            _figure = figure;
+            _trackable = trackable;
+            _figureIsImage = usesPictures;
+            UpdateVisibility();
         }
 
         FigureRule FindRule(string payload)
