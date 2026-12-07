@@ -17,6 +17,7 @@ import com.unity3d.player.UnityPlayer;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Locale;
@@ -205,7 +206,7 @@ public final class QRCodeModelPicker
             finish(result);
         }
 
-        private String copyToAppStorage(Uri uri)
+        private String copyToAppStorage(Uri uri) throws IOException
         {
             Activity activity = getActivity();
             if (activity == null)
